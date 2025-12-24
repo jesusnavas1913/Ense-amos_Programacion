@@ -67,8 +67,11 @@ export const validateCodeWithGemini: ValidateCodeWithGemini = async (
         `;
 
         const response = await ai.models.generateContent({
-          model: "gemini-1.5-flash-001",
-          contents: prompt,
+          model: "gemini-1.5-flash",
+          contents: [{
+            role: "user",
+            parts: [{ text: prompt }]
+          }],
           config: {
             responseMimeType: "application/json",
             responseSchema: {
