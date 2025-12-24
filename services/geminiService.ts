@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GeminiFeedback, ValidateCodeWithGemini } from "../types";
 
 // 1. CARGA DE LLAVE MAESTRA (ÚNICA)
@@ -28,24 +28,13 @@ export const validateCodeWithGemini: ValidateCodeWithGemini = async (
 
   // Inicialización con la librería estable
   const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ 
-      model: "gemini-1.5-flash",
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: {
-            type: SchemaType.OBJECT,
-            properties: {
-              correct: { type: SchemaType.BOOLEAN },
-              message: { type: SchemaType.STRING },
-              tips: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } }
-            },
-            required: ["correct", "message", "tips"]
-        }
-      }
-  });
+  
+  // USAMOS "gemini-pro" QUE ES EL MODELO MÁS ESTABLE Y COMPATIBLE
+  // Evitamos configuraciones avanzadas de SchemaType que pueden fallar en algunas versiones/cuentas
+  const model = genAI.getGenerativeModel({ model: "gemini-pro" });
 
   try {
-    console.log("Procesando solicitud con IA (Core v1.5)...");
+    console.log("Procesando solicitud con IA (Core v1.0 Stable)...");
 
     const prompt = `
       Eres Cortex v2.5, el Tutor Maestro y Arquitecto Jefe de Software. Tu enfoque es la PEDAGOGÍA EXTREMA.
@@ -65,7 +54,8 @@ export const validateCodeWithGemini: ValidateCodeWithGemini = async (
       4. **TONO:** Sé un mentor motivador, sabio y preciso. Usa metáforas de construcción (cimientos, vigas, ventanas).
       5. **VERIFICACIÓN ESTRUCTURAL:** Revisa que el elemento esté dentro de la etiqueta correcta (ej: inputs dentro de forms, metas dentro de head).
 
-      RESPONDE ESTRICTAMENTE EN JSON:
+      IMPORTANTE: DEBES RESPONDER ÚNICAMENTE CON UN JSON VÁLIDO. NO AÑADAS TEXTO ANTES NI DESPUÉS.
+      FORMATO JSON ESPERADO:
       {
         "correct": boolean,
         "message": "Feedback magistral explicando el qué, por qué y cómo mejorar",
@@ -77,7 +67,10 @@ export const validateCodeWithGemini: ValidateCodeWithGemini = async (
     const response = result.response;
     const text = response.text();
 
-    const parsedFeedback = JSON.parse(text) as GeminiFeedback;
+    // Limpieza de Markdown si la IA devuelve ```json ... ```
+    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
+
+    const parsedFeedback = JSON.parse(cleanText) as GeminiFeedback;
     
     // Attach real token usage if available
     if (result.response.usageMetadata) {
@@ -94,17 +87,17 @@ export const validateCodeWithGemini: ValidateCodeWithGemini = async (
     console.error("Error en validación con Gemini:", error);
     
     // Fallback para errores JSON
-    if (error.message && error.message.includes("JSON")) {
+    if (error.message && (error.message.includes("JSON") || error.message.includes("Unexpected token"))) {
         return {
             correct: false,
-            message: "La IA tuvo un pequeño hipo procesando la respuesta. Intenta de nuevo.",
+            message: "La IA tuvo un pequeño hipo procesando la respuesta (Error de formato). Intenta de nuevo.",
             tips: ["Intenta enviar tu código otra vez"]
         };
     }
 
     return {
         correct: false,
-        message: "⚠️ Error de conexión con el Tutor IA. Verifica tu internet o intenta de nuevo.",
+        message: "⚠️ Error de conexión con el Tutor IA (Posible 404/Quota). Verifica tu internet o intenta de nuevo.",
         tips: ["Intenta de nuevo", "Revisa tu conexión"]
     };
   }
